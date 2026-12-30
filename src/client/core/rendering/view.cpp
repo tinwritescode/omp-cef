@@ -42,7 +42,7 @@ void View::Resize(int width, int height)
     InternalCreateTexture(std::max(1, width), std::max(1, height));
 }
 
-void View::UpdateTexture(const uint8_t* data, const cef_rect_t* dirtyRects, size_t count)
+void View::UpdateTexture(const uint8_t* data, int width, int height, const cef_rect_t* dirtyRects, size_t count)
 {
     if (!wrapper_ || !data) 
         return;
@@ -50,7 +50,7 @@ void View::UpdateTexture(const uint8_t* data, const cef_rect_t* dirtyRects, size
     if (count == 0 || !dirtyRects) 
     {
         LOG_DEBUG("[View] No dirty rects provided, performing full update");
-        wrapper_->Update(data, width_, height_, false);
+        wrapper_->Update(data, width, height, false);
         return;
     }
 
@@ -60,7 +60,7 @@ void View::UpdateTexture(const uint8_t* data, const cef_rect_t* dirtyRects, size
         if (r.width <= 0 || r.height <= 0) 
             continue;
 
-        wrapper_->UpdatePartial(data, width_, height_, r.x, r.y, r.width, r.height, false);
+        wrapper_->UpdatePartial(data, width, height, r.x, r.y, r.width, r.height, false);
     }
 }
 

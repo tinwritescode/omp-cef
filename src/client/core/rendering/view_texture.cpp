@@ -154,6 +154,14 @@ void ViewTexture::UpdatePartial(const void* pixels, int bufferWidth, int bufferH
     if (!texture_ || !rwRaster_ || !pixels || width <= 0 || height <= 0) 
         return;
 
+    // LockRect does not validate the rectangle on a managed texture, so copying a
+    // frame of another size would write past the end of the texture memory.
+    if (bufferWidth != width_ || bufferHeight != height_)
+    {
+        Update(pixels, bufferWidth, bufferHeight, updateRwRaster);
+        return;
+    }
+
     RECT lockRect = { (LONG)x, (LONG)y, (LONG)(x + width), (LONG)(y + height) };
     D3DLOCKED_RECT rect;
     if (SUCCEEDED(texture_->LockRect(0, &rect, &lockRect, 0)))
