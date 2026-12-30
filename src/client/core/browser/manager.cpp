@@ -1655,7 +1655,7 @@ bool BrowserManager::RenderAll()
         }
         else
         {
-            inst->view.UpdateTexture(pending_paint.pixels.data(), dirty_rects, dirty_rect_count);
+            inst->view.UpdateTexture(pending_paint.pixels.data(), pending_paint.width, pending_paint.height, dirty_rects, dirty_rect_count);
         }
 
         pending_paint.ready = false;

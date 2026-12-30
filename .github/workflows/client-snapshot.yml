@@ -1,8 +1,10 @@
-# Unofficial Windows client snapshot of upstream main (aurora-mp/omp-cef). Sources are unmodified.
+# Unofficial Windows client snapshot of upstream main (aurora-mp/omp-cef) at 94f50e6, plus the fixes on this branch.
 name: Client snapshot
 
 on:
   push:
+    branches: [client-snapshot]
+  pull_request:
     branches: [client-snapshot]
 
 permissions:
@@ -12,7 +14,7 @@ jobs:
   build:
     uses: ./.github/workflows/build-client-reusable.yml
     with:
-      version: 1.4.2-main.94f50e6
+      version: 1.4.2-main.94f50e6.1
       cef-version: 158.0.3+g8c29be2+chromium-158.0.8127.18
       cef-arch: windows32
       build-type: Release
