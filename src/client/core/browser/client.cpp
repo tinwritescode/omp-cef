@@ -49,6 +49,23 @@ static inline bool IsAllowedNavigationUrl(const std::string& url)
     return lower == "about:blank" || lower == "about:srcdoc";
 }
 
+static inline bool HasHeaderIgnoreCase(const CefRequest::HeaderMap& headers, const std::string& target)
+{
+    const std::string want = ToLower(target);
+    for (const auto& kv : headers)
+    {
+        if (ToLower(kv.first.ToString()) == want)
+            return true;
+    }
+    return false;
+}
+
+static inline bool IsTwitchUrl(const std::string& url)
+{
+    const std::string u = ToLower(url);
+    return Contains(u, "twitch.tv") || Contains(u, "ttvnw.net");
+}
+
 // Detect if URL points to a site that needs Referer/Origin help (YouTube/Twitch).
 static inline bool IsVideoSiteUrl(const std::string& url)
 {
@@ -331,12 +348,17 @@ bool BrowserClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
         manager_.RequestTextureClear(browserId_);
     }
 
-    if (!IsVideoSiteUrl(url)) 
+    if (!IsVideoSiteUrl(url))
         return false;
 
-    const std::string ref = ChooseReferrerForUrl(url);
-    if (!ref.empty())
-        request->SetReferrer(ref, REFERRER_POLICY_ORIGIN);
+    // Preserve a real HTTPS embedding Referer (e.g. https://gtavlc.com/) so YouTube embed
+    // origin/Referer checks do not fail with Error 153; only supply a fallback when empty.
+    if (request->GetReferrerURL().empty())
+    {
+        const std::string ref = ChooseReferrerForUrl(url);
+        if (!ref.empty())
+            request->SetReferrer(ref, REFERRER_POLICY_ORIGIN);
+    }
 
     return false;
 }
@@ -351,51 +373,39 @@ CefResourceRequestHandler::ReturnValue BrowserClient::OnBeforeResourceLoad(
     if (!IsVideoSiteUrl(url))
         return RV_CONTINUE;
 
-    const std::string ref = ChooseReferrerForUrl(url);
-    if (ref.empty())
-        return RV_CONTINUE;
-
     CefRequest::HeaderMap headers;
     request->GetHeaderMap(headers);
+    bool modified = false;
 
-    auto referer_range = headers.equal_range("Referer");
-    headers.erase(referer_range.first, referer_range.second);
-    
-    headers.insert(std::make_pair("Referer", ref));
-
-    // Twitch
-    if (url.find("twitch.tv") != std::string::npos || url.find("ttvnw.net") != std::string::npos)
+    // Only fill Referer when missing so real embed referrers (e.g. https://gtavlc.com/) stay intact.
+    if (!HasHeaderIgnoreCase(headers, "Referer"))
     {
-        auto origin_range = headers.equal_range("Origin");
-        headers.erase(origin_range.first, origin_range.second);
-        
+        const std::string ref = ChooseReferrerForUrl(url);
+        if (!ref.empty())
+        {
+            headers.insert(std::make_pair("Referer", ref));
+            modified = true;
+        }
+    }
+
+    // Twitch embeds occasionally need an Origin fallback when absent, but never append duplicate
+    // Sec-Fetch-* headers or rewrite YouTube/googlevideo CORS requests (Chromium computes exact
+    // Origin and Sec-Fetch-* headers for both iframe navigations and googlevideo.com audio fetches).
+    if (IsTwitchUrl(url) && !HasHeaderIgnoreCase(headers, "Origin"))
+    {
         headers.insert(std::make_pair("Origin", "https://www.twitch.tv"));
-        headers.insert(std::make_pair("Sec-Fetch-Dest", "iframe"));
-        headers.insert(std::make_pair("Sec-Fetch-Mode", "navigate"));
-        headers.insert(std::make_pair("Sec-Fetch-Site", "cross-site"));
+        modified = true;
     }
-    
-    // Youtube
-    if (url.find("youtube.com") != std::string::npos || 
-        url.find("googlevideo.com") != std::string::npos ||
-        url.find("ytimg.com") != std::string::npos)
+
+    if (!HasHeaderIgnoreCase(headers, "User-Agent"))
     {
-        auto origin_range = headers.equal_range("Origin");
-        headers.erase(origin_range.first, origin_range.second);
-        
-        headers.insert(std::make_pair("Origin", "https://www.youtube.com"));
-        headers.insert(std::make_pair("Sec-Fetch-Dest", "iframe"));
-        headers.insert(std::make_pair("Sec-Fetch-Mode", "navigate"));
-        headers.insert(std::make_pair("Sec-Fetch-Site", "cross-site"));
-    }
-
-    // User-Agent
-    if (headers.find("User-Agent") == headers.end()) {
-        headers.insert(std::make_pair("User-Agent", 
+        headers.insert(std::make_pair("User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"));
+        modified = true;
     }
 
-    request->SetHeaderMap(headers);
+    if (modified)
+        request->SetHeaderMap(headers);
     return RV_CONTINUE;
 }
 
